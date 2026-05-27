@@ -1,0 +1,6 @@
+@MyJaegerPoc_HostAddress = http://localhost:5224
+
+GET {{MyJaegerPoc_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
