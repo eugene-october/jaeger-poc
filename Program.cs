@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -14,51 +16,33 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
-
 app.MapGet("/trace-todo", async () =>
 {
-    // TODO: GET https://dummyjson.com/users
-    // TODO: https://dummyjson.com/docs
-    // It is best practice to reuse a single HttpClient instance for your app
     using HttpClient client = new HttpClient();
 
     try
     {
 
-        HttpResponseMessage response = await client.GetAsync("https://dummyjson.com/users");
+        HttpResponseMessage response = await client.GetAsync("https://dummyjson.com/posts?limit=10&delay=150");
         response.EnsureSuccessStatusCode();
+        var jsonResponse = await response.Content.ReadAsStringAsync();
+        JsonNode? parsed = JsonNode.Parse(jsonResponse);
+        var userId = parsed?["posts"]?[0]?["userId"];
 
-        string responseBody = await response.Content.ReadAsStringAsync();
+        var userResponse = await client.GetAsync($"https://dummyjson.com/users/{userId}?delay=250");
+        userResponse.EnsureSuccessStatusCode();
+        string userJsonResponse = await userResponse.Content.ReadAsStringAsync();
+        var t = JsonNode.Parse(userJsonResponse);
+        var fullName = $"{t?["firstName"]} {t?["lastName"]}";
+        Console.WriteLine($"----fullName---> {fullName}");
 
-        Console.WriteLine(responseBody);
+        return Results.Ok();
     }
     catch (HttpRequestException e)
     {
         Console.WriteLine($"Request error: {e.Message}");
+        return Results.InternalServerError();
     }
 });
 
 app.Run();
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
