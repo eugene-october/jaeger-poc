@@ -51,22 +51,37 @@ app.MapGet("/trace-todo", async () =>
     var start = Stopwatch.GetTimestamp();
     requestCounter.Add(1);
     using var activity = activitySource.StartActivity("trace-todo-handler");
-
     using HttpClient client = new HttpClient();
 
     try
     {
-        HttpResponseMessage response = await client.GetAsync("https://dummyjson.com/posts?limit=10&delay=150");
-        response.EnsureSuccessStatusCode();
-        var jsonResponse = await response.Content.ReadAsStringAsync();
-        JsonNode? parsed = JsonNode.Parse(jsonResponse);
-        var userId = parsed?["posts"]?[0]?["userId"];
+        int? userId = null;
 
-        var userResponse = await client.GetAsync($"https://dummyjson.com/users/{userId}?delay=250");
-        userResponse.EnsureSuccessStatusCode();
-        string userJsonResponse = await userResponse.Content.ReadAsStringAsync();
-        var t = JsonNode.Parse(userJsonResponse);
-        var fullName = $"{t?["firstName"]} {t?["lastName"]}";
+        using (var fetchPostsSpan = activitySource.StartActivity("fetch-posts"))
+        {
+            var response = await client.GetAsync("https://dummyjson.com/posts?limit=10&delay=150");
+            response.EnsureSuccessStatusCode();
+            var jsonResponse = await response.Content.ReadAsStringAsync();
+            fetchPostsSpan?.SetTag("http.status_code", (int)response.StatusCode);
+            JsonNode? parsed = JsonNode.Parse(jsonResponse);
+            userId = (int?)parsed?["posts"]?[0]?["userId"];
+            fetchPostsSpan?.SetTag("posts.user_id", userId);
+        }
+
+        string? fullName = null;
+
+        using (var fetchUserSpan = activitySource.StartActivity("fetch-user"))
+        {
+            fetchUserSpan?.SetTag("user.id", userId);
+            var userResponse = await client.GetAsync($"https://dummyjson.com/users/{userId}?delay=250");
+            userResponse.EnsureSuccessStatusCode();
+            fetchUserSpan?.SetTag("http.status_code", (int)userResponse.StatusCode);
+            string userJsonResponse = await userResponse.Content.ReadAsStringAsync();
+            var t = JsonNode.Parse(userJsonResponse);
+            fullName = $"{t?["firstName"]} {t?["lastName"]}";
+            fetchUserSpan?.SetTag("user.full_name", fullName);
+        }
+
         Console.WriteLine($"----fullName---> {fullName}");
 
         var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
@@ -77,6 +92,7 @@ app.MapGet("/trace-todo", async () =>
     catch (HttpRequestException e)
     {
         Console.WriteLine($"Request error: {e.Message}");
+        activity?.SetStatus(ActivityStatusCode.Error, e.Message);
         var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         requestDuration.Record(elapsed, new KeyValuePair<string, object?>("error", true));
 
