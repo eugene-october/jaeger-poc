@@ -8,3 +8,14 @@ services:
       - "16686:16686"
       - "4317:4317"
       - "4318:4318"
+
+  app:
+    build: .
+    container_name: my-jaeger-poc
+    environment:
+      - OtlpEndpoint=http://jaeger:4317
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "8080:8080"
+    depends_on:
+      - jaeger

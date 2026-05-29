@@ -13,7 +13,7 @@ var meter = new Meter("MyJaegerPoc", "1.0.0");
 var requestCounter = meter.CreateCounter<long>("app.trace_todo.requests", "requests", "Number of trace-todo endpoint invocations");
 var requestDuration = meter.CreateHistogram<double>("app.trace_todo.duration", "ms", "Duration of trace-todo endpoint");
 
-const string otlpEndpoint = "http://localhost:4317";
+var otlpEndpoint = builder.Configuration["OtlpEndpoint"] ?? "http://localhost:4317";
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource
@@ -44,7 +44,7 @@ builder.Services.AddOpenTelemetry()
 
 var app = builder.Build();
 
-app.UseHttpsRedirection();
+app.Urls.Add("http://0.0.0.0:8080");
 
 app.MapGet("/trace-todo", async () =>
 {
