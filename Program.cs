@@ -88,6 +88,25 @@ app.MapGet("/trace-todo", async () =>
             fetchUserSpan?.SetTag("user.full_name", fullName);
         }
 
+        using (Activity? validateDataSpan = activitySource.StartActivity("validate-data"))
+        {
+            await Task.Delay(100);
+            validateDataSpan?.SetTag("validation.result", "valid");
+        }
+
+        using (Activity? enrichDataSpan = activitySource.StartActivity("enrich-data"))
+        {
+            await Task.Delay(200);
+            enrichDataSpan?.SetTag("enrichment.user_id", userId);
+            enrichDataSpan?.SetTag("enrichment.full_name", fullName);
+        }
+
+        using (Activity? transformResponseSpan = activitySource.StartActivity("transform-response"))
+        {
+            await Task.Delay(150);
+            transformResponseSpan?.SetTag("transform.format", "json");
+        }
+
         var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         requestDuration.Record(elapsed);
 
