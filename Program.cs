@@ -57,32 +57,36 @@ app.MapGet("/trace-todo", async () =>
     {
         int? userId = null;
 
-        using (var fetchPostsSpan = activitySource.StartActivity("fetch-posts"))
+        using (Activity? fetchPostsSpan = activitySource.StartActivity("fetch-posts"))
         {
-            var response = await client.GetAsync("https://dummyjson.com/posts?limit=10&delay=150");
-            response.EnsureSuccessStatusCode();
-            var jsonResponse = await response.Content.ReadAsStringAsync();
-            fetchPostsSpan?.SetTag("http.status_code", (int)response.StatusCode);
+            var httpResponse = await client.GetAsync("https://dummyjson.com/posts?limit=10&delay=150");
+            httpResponse.EnsureSuccessStatusCode();
+            var jsonResponse = await httpResponse.Content.ReadAsStringAsync();
+
+            fetchPostsSpan?.SetTag("http.status_code", (int)httpResponse.StatusCode);
+
             JsonNode? parsed = JsonNode.Parse(jsonResponse);
             userId = (int?)parsed?["posts"]?[0]?["userId"];
+
             fetchPostsSpan?.SetTag("posts.user_id", userId);
         }
 
         string? fullName = null;
 
-        using (var fetchUserSpan = activitySource.StartActivity("fetch-user"))
+        using (Activity? fetchUserSpan = activitySource.StartActivity("fetch-user"))
         {
             fetchUserSpan?.SetTag("user.id", userId);
             var userResponse = await client.GetAsync($"https://dummyjson.com/users/{userId}?delay=250");
             userResponse.EnsureSuccessStatusCode();
+
             fetchUserSpan?.SetTag("http.status_code", (int)userResponse.StatusCode);
+
             string userJsonResponse = await userResponse.Content.ReadAsStringAsync();
-            var t = JsonNode.Parse(userJsonResponse);
-            fullName = $"{t?["firstName"]} {t?["lastName"]}";
+            var user = JsonNode.Parse(userJsonResponse);
+            fullName = $"{user?["firstName"]} {user?["lastName"]}";
+
             fetchUserSpan?.SetTag("user.full_name", fullName);
         }
-
-        Console.WriteLine($"----fullName---> {fullName}");
 
         var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
         requestDuration.Record(elapsed);
